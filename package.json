@@ -1,0 +1,40 @@
+{
+  "name": "ai-fleet-manager",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "setup": "tsx scripts/setup.ts",
+    "dev": "concurrently -k -n api,web -c blue,cyan \"npm run dev:api\" \"npm run dev:web\"",
+    "dev:api": "tsx watch apps/api/src/server.ts",
+    "dev:web": "npm run dev -w @fleet/web",
+    "build": "npm run build -w @fleet/web",
+    "start": "cross-env NODE_ENV=production tsx apps/api/src/server.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "db:migrate": "tsx packages/database/src/cli.ts migrate",
+    "db:seed": "tsx packages/database/src/cli.ts seed",
+    "db:reset": "tsx packages/database/src/cli.ts reset",
+    "db:bootstrap": "tsx packages/database/src/cli.ts bootstrap"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "concurrently": "^10.1.0",
+    "cross-env": "^10.1.0",
+    "tsx": "^4.23.18",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

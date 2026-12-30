@@ -1,0 +1,1 @@
+{"name":"@fleet/database","version":"0.1.0","private":true,"type":"module","exports":"./src/index.ts","dependencies":{"@electric-sql/pglite":"^0.6.4","@fleet/shared":"*","pg":"^8.23.1"}}
