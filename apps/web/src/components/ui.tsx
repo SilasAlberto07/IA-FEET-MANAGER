@@ -1,5 +1,6 @@
 import type { Sourced } from '@fleet/shared';
 import { Component, useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import type { Loaded, RequestError } from '../lib/api.ts';
 import { I18nContext, useI18n, type Key } from '../lib/i18n.ts';
 
@@ -23,6 +24,12 @@ export function Panel({ title, hint, demo, children, className = '' }: { title: 
   );
 }
 
+/** Nenhum sistema ligado: não é um erro, é uma etapa que falta. */
+export function NotConnected() {
+  const { t } = useI18n();
+  return <section className="panel connect"><h2>{t('connect.title')}</h2><p>{t('connect.text')}</p><p className="muted">{t('connect.demo')}</p><Link className="button" to="/settings">{t('connect.go')}</Link></section>;
+}
+
 export function ErrorNote({ error, onRetry }: { error: RequestError; onRetry?: () => void }) {
   const { t, tv } = useI18n();
   const known = tv('error', error.code);
@@ -38,6 +45,7 @@ export function ErrorNote({ error, onRetry }: { error: RequestError; onRetry?: (
 /** Mostra carregando, erro ou conteúdo. */
 export function Load<T>({ from, children }: { from: Loaded<T>; children: (data: T) => ReactNode }) {
   const { t } = useI18n();
+  if (from.error?.code === 'integration_not_configured') return <NotConnected />;
   if (from.error) return <ErrorNote error={from.error} onRetry={() => void from.reload()} />;
   if (from.data === undefined) return <p className="muted" role="status">{t('state.loading')}</p>;
   return <>{children(from.data)}</>;
@@ -45,19 +53,22 @@ export function Load<T>({ from, children }: { from: Loaded<T>; children: (data: 
 
 const TONES: Record<string, string> = {
   available: 'good', completed: 'quiet', done: 'quiet', active: 'blue', rented: 'blue', in_progress: 'blue', upcoming: 'sky', scheduled: 'sky',
-  maintenance: 'amber', warning: 'amber', critical: 'red', info: 'sky', inactive: 'quiet', open: 'sky',
+  late: 'red', overdue: 'red', waiting: 'amber', paid: 'quiet', pending: 'sky', resolved: 'quiet', cancelled: 'quiet',
+  maintenance: 'amber', warning: 'amber', critical: 'red', info: 'sky', planned: 'plan', in_development: 'amber', paused: 'quiet', open: 'sky',
 };
 export const Status = ({ value, prefix = 'status' }: { value: string; prefix?: string }) => {
   const { tv } = useI18n();
   return <span className={`status tone-${TONES[value] ?? 'quiet'}`}>{tv(prefix, value)}</span>;
 };
 
+const PAGE_ROWS = 30;
 export interface Column<T> { title: Key; cell: (row: T) => ReactNode; numeric?: boolean; main?: boolean }
 
 /** Tabela no computador; no celular cada linha vira um cartão, com o nome da coluna ao lado do valor. */
 export function DataTable<T extends { id: string }>({ rows, columns, label, statusOf }: { rows: T[]; columns: Column<T>[]; label: string; statusOf?: (row: T) => string }) {
   const { t, tv } = useI18n();
   const [filter, setFilter] = useState('');
+  const [limit, setLimit] = useState(PAGE_ROWS);
   const options = statusOf ? [...new Set(rows.map(statusOf))] : [];
   const visible = filter && statusOf ? rows.filter((r) => statusOf(r) === filter) : rows;
   return (
@@ -77,7 +88,7 @@ export function DataTable<T extends { id: string }>({ rows, columns, label, stat
         <table role="table" aria-label={label}>
           <thead role="rowgroup"><tr role="row">{columns.map((c) => <th role="columnheader" key={c.title} className={c.numeric ? 'num' : ''}>{t(c.title)}</th>)}</tr></thead>
           <tbody role="rowgroup">
-            {visible.map((row) => (
+            {visible.slice(0, limit).map((row) => (
               <tr role="row" key={row.id}>
                 {columns.map((c) => <td role="cell" key={c.title} data-label={t(c.title)} className={`${c.numeric ? 'num' : ''} ${c.main ? 'main' : ''}`}>{c.cell(row)}</td>)}
               </tr>
@@ -85,6 +96,7 @@ export function DataTable<T extends { id: string }>({ rows, columns, label, stat
           </tbody>
         </table>
       )}
+      {visible.length > limit && <button className="button more" onClick={() => setLimit(limit + PAGE_ROWS)}>{t('watch.more')} ({visible.length - limit})</button>}
     </div>
   );
 }

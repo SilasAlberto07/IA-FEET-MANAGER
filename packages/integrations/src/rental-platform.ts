@@ -1,4 +1,4 @@
-import type { Customer, FinanceDay, MaintenanceOrder, Reservation, Telemetry, Vehicle } from '@fleet/shared';
+import type { Customer, CustomerCase, FinanceDay, Investor, MaintenanceOrder, Payment, Payout, Reservation, Telemetry, Vehicle } from '@fleet/shared';
 import { IntegrationNotConfiguredError, type FleetDataProvider } from './provider.ts';
 
 /**
@@ -11,6 +11,10 @@ export class RentalPlatformProvider implements FleetDataProvider {
   async listReservations(): Promise<Reservation[]> { throw new IntegrationNotConfiguredError(); }
   async listCustomers(): Promise<Customer[]> { throw new IntegrationNotConfiguredError(); }
   async listMaintenance(): Promise<MaintenanceOrder[]> { throw new IntegrationNotConfiguredError(); }
+  async listPayments(): Promise<Payment[]> { throw new IntegrationNotConfiguredError(); }
+  async listInvestors(): Promise<Investor[]> { throw new IntegrationNotConfiguredError(); }
+  async listPayouts(): Promise<Payout[]> { throw new IntegrationNotConfiguredError(); }
+  async listCases(): Promise<CustomerCase[]> { throw new IntegrationNotConfiguredError(); }
   async getTelemetry(): Promise<Telemetry | null> { throw new IntegrationNotConfiguredError(); }
   async listFinance(): Promise<FinanceDay[]> { throw new IntegrationNotConfiguredError(); }
 }

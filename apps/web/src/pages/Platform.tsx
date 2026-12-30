@@ -1,29 +1,57 @@
-import { ALL_PERMISSIONS, PERMISSIONS, type Agent, type AuditEntry, type Conversation, type Settings as SettingsData } from '@fleet/shared';
+import { AGENT_PERMISSIONS, GENERAL_MANAGER, type Agent, type AuditEntry, type Conversation } from '@fleet/shared';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { DataTable, DemoTag, ErrorNote, Load, Page, Panel, Status } from '../components/ui.tsx';
+import { DataTable, DemoTag, ErrorNote, Load, Page, Status } from '../components/ui.tsx';
 import { api, RequestError, useApi } from '../lib/api.ts';
 import { useI18n } from '../lib/i18n.ts';
 import { useSession } from '../lib/session.ts';
 
+const READINESS = ['instructions', 'permissions', 'tools', 'functionality', 'tests'] as const;
+
+function AgentCard({ agent: a }: { agent: Agent }) {
+  const { t, tv, locale } = useI18n();
+  const { can } = useSession();
+  return (
+    <article className="panel agent-card" aria-label={a.name}>
+      <header>
+        <span className="avatar big">{a.name.slice(0, 1)}</span>
+        <div><h3>{a.name}</h3><p>{tv('title', a.title)}</p></div>
+        <Status value={a.status} prefix="agent" />
+      </header>
+      <dl className="lines">
+        <div><dt>{t('agents.department')}</dt><dd>{tv('dept', a.department)}</dd></div>
+        <div><dt>{t('agents.reportsTo')}</dt><dd>{a.reportsTo ?? 'Silas'}</dd></div>
+        {a.openTasks > 0 && <div><dt>{t('agents.tasks')}</dt><dd>{a.openTasks}, {t('agents.tasksHint')}</dd></div>}
+      </dl>
+      <details>
+        <summary>{t('agents.details')}</summary>
+        <h4>{t('agents.responsibilities')}</h4>
+        <ul className="bullets">{a.responsibilities[locale].map((r) => <li key={r}>{r}</li>)}</ul>
+        <h4>{t('agents.permissions')}</h4><p className="muted small">{t('agents.permissionsHint')}</p>
+        <ul className="bullets">{a.permissions.map((p) => <li key={p.key}>{AGENT_PERMISSIONS[p.key][locale]}<span className={`needs is-${p.mode}`}>{t(p.mode === 'auto' && AGENT_PERMISSIONS[p.key].approval === 'no' ? 'mode.allowed' : `mode.${p.mode}`)}</span></li>)}</ul>
+        <h4>{t('agents.readiness')}</h4>
+        <ul className="steps">{READINESS.map((r) => <li key={r} className={a.readiness[r] ? 'is-done' : ''}><span>{t(`ready.${r}`)}</span><em>{t(a.readiness[r] ? 'agents.done' : 'agents.pending')}</em></li>)}</ul>
+      </details>
+      {a.key === GENERAL_MANAGER && can('agents:converse') && <Link className="button" to={`/agents/${a.id}`}>{t('agents.conversation')}</Link>}
+    </article>
+  );
+}
+
 export function Agents() {
   const { t } = useI18n();
-  const { can } = useSession();
   const load = useApi<Agent[]>('/agents');
   return (
-    <Page title={t('nav.agents')}><Load from={load}>{(agents) => (
-      <div className="stack">
-        {agents.map((a) => (
-          <section className="panel agent" key={a.id}>
-            <span className="avatar big">{a.name.slice(0, 1)}</span>
-            <div><h2>{a.name}</h2><p>{a.title}</p><p className="muted">{a.description}</p></div>
-            <Status value={a.status} prefix={a.status === 'active' ? 'agent' : 'status'} />
-            {can('agents:converse') && <Link className="button primary" to={`/agents/${a.id}`}>{t('agents.open')}</Link>}
-          </section>
-        ))}
-        <section className="panel tbd"><h2>{t('agents.others')}</h2><p>{t('agents.othersHint')}</p></section>
-      </div>
-    )}</Load></Page>
+    <Page title={t('nav.agents')}><Load from={load}>{(agents) => {
+      const group = (title: string, list: Agent[]) => <section><h2 className="group">{title}</h2><div className="agent-grid">{list.map((a) => <AgentCard key={a.id} agent={a} />)}</div></section>;
+      return (
+        <div className="stack">
+          <div className="note"><p><b>{agents.filter((a) => a.status === 'active').length}/{agents.length} {t('agents.operating')}.</b> {t('agents.intro')}</p></div>
+          {group(t('agents.direction'), agents.filter((a) => a.reportsTo === null))}
+          {group(t('agents.team'), agents.filter((a) => a.reportsTo !== null))}
+          <p className="muted small">{t('agents.proposal')}</p>
+        </div>
+      );
+    }}</Load></Page>
   );
 }
 
@@ -51,7 +79,7 @@ export function AgentConversation() {
   }
   return (
     <Load from={load}>{(c) => (
-      <Page title={c.agent.name} action={<Link to="/agents">{t('chat.back')}</Link>}>
+      <Page title={c.agent.name} action={<><Status value={c.agent.status} prefix="agent" /> <Link to="/agents">{t('chat.back')}</Link></>}>
         <section className="panel chat">
           {!c.repliesEnabled && <p className="note">{t('chat.offline')}</p>}
           <div className="chat-log" ref={log} role="log" tabIndex={0} aria-label={c.agent.name}>
@@ -107,33 +135,5 @@ export function AuditLogs() {
         { title: 'col.when', cell: (r) => time(r.createdAt) }, { title: 'col.entity', cell: (r) => (r.entityType ? <span title={r.entityId ?? ''}>{r.entityType} {r.entityId?.slice(0, 8)}</span> : '–') },
       ]} /></div>}</Load>
     </Page>
-  );
-}
-
-export function Settings() {
-  const { t, locale } = useI18n();
-  const load = useApi<SettingsData>('/settings');
-  return (
-    <Page title={t('nav.settings')}><p className="muted lead">{t('settings.readonly')}</p><Load from={load}>{(s) => (
-      <div className="stack">
-        <Panel title={t('settings.company')}><dl className="lines">
-          <div><dt>{t('col.name')}</dt><dd>{s.organization.name}</dd></div>
-          <div><dt>{t('settings.timezone')}</dt><dd>{s.organization.timezone ?? t('settings.tzTbd')}</dd></div>
-          <div><dt>{t('settings.currency')}</dt><dd>{s.organization.currency}</dd></div>
-          <div><dt>{t('settings.environment')}</dt><dd>{s.environment}</dd></div>
-          <div><dt>{t('settings.integration')}</dt><dd>{s.integration.status === 'demo' ? t('settings.demo') : t('settings.none')}</dd></div>
-        </dl></Panel>
-        <Panel title={t('settings.members')} className="flush"><DataTable label={t('settings.members')} rows={s.members.map((m) => ({ ...m, id: m.email }))} columns={[
-          { title: 'col.name', main: true, cell: (m) => m.name }, { title: 'col.email', cell: (m) => m.email }, { title: 'col.role', cell: (m) => m.role },
-        ]} /></Panel>
-        <Panel title={t('settings.roles')} hint={t('settings.rolesHint')}>
-          <table className="matrix"><thead><tr><th>{t('settings.permission')}</th>{s.roles.map((r) => <th key={r.name}>{r.name}</th>)}</tr></thead>
-            <tbody>{ALL_PERMISSIONS.map((p) => <tr key={p}><th scope="row">{locale === 'en-US' ? p : PERMISSIONS[p]}</th>{s.roles.map((r) => {
-              const yes = r.permissions.includes(p);
-              return <td key={r.name}><span role="img" aria-label={yes ? t('settings.yes') : t('settings.no')} className={yes ? 'yes' : 'no'}>{yes ? '✓' : '–'}</span></td>;
-            })}</tr>)}</tbody></table>
-        </Panel>
-      </div>
-    )}</Load></Page>
   );
 }

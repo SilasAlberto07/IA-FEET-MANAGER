@@ -1,4 +1,4 @@
-import type { Customer, DataSource, FinanceDay, ISODate, MaintenanceOrder, Reservation, Telemetry, Vehicle } from '@fleet/shared';
+import type { Customer, CustomerCase, DataSource, FinanceDay, Investor, ISODate, MaintenanceOrder, Payment, Payout, Reservation, Telemetry, Vehicle } from '@fleet/shared';
 
 /**
  * Única porta para os dados operacionais da locadora.
@@ -11,9 +11,13 @@ export interface FleetDataProvider {
   listReservations(today: ISODate): Promise<Reservation[]>;
   listCustomers(today: ISODate): Promise<Customer[]>;
   listMaintenance(today: ISODate): Promise<MaintenanceOrder[]>;
+  listPayments(today: ISODate): Promise<Payment[]>;
+  listInvestors(today: ISODate): Promise<Investor[]>;
+  listPayouts(today: ISODate): Promise<Payout[]>;
+  listCases(today: ISODate): Promise<CustomerCase[]>;
   /** Últimos 14 dias, do mais antigo para hoje. */
   listFinance(today: ISODate): Promise<FinanceDay[]>;
-  /** Posição, velocidade e consumo. null = a fonte não tem rastreamento. */
+  /** Posição e velocidade. null = a fonte não tem rastreamento. */
   getTelemetry(today: ISODate): Promise<Telemetry | null>;
 }
 

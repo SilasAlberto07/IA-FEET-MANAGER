@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { api, useApi } from '../lib/api.ts';
 import { useI18n } from '../lib/i18n.ts';
+import { install, useInstall } from '../lib/install.ts';
 import { useSession } from '../lib/session.ts';
 import { NAV, type NavItem } from '../nav.ts';
 import { DemoTag, ErrorBoundary } from './ui.tsx';
@@ -23,16 +24,24 @@ function Links({ items, unread, short }: { items: NavItem[]; unread: number; sho
 
 function VehicleList() {
   const { t, tv } = useI18n();
-  const { data } = useApi<Sourced<Vehicle[]>>('/fleet');
+  const { data } = useApi<Sourced<Vehicle[]>>('/fleet', 60_000);
   if (!data) return null;
   return (
     <section className="side-fleet" aria-label={t('fleet.fleetList')}>
       <h2>{t('fleet.fleetList')} <Link to="/fleet">{t('fleet.seeAll')}</Link></h2>
       <ul>{data.data.slice(0, 5).map((v) => (
-        <li key={v.id} className={`is-${v.status}`}><span className="side-icon"><Icon d={CAR} /></span><span><b>{v.model}</b><small>{v.plate}</small></span><em>{tv('status', v.status)}</em></li>
+        <li key={v.id} className={`is-${v.status}`}><span className="side-icon"><Icon d={CAR} /></span><span><b>{v.plate}</b><small>{v.model} {v.category}</small></span><em>{tv('status', v.status)}</em></li>
       ))}</ul>
     </section>
   );
+}
+
+function InstallOption() {
+  const { t } = useI18n();
+  const state = useInstall();
+  if (state === 'installed') return null;
+  if (state === 'ready') return <button className="button primary" onClick={() => void install()}>{t('install.action')}</button>;
+  return <p className="muted small">{t(state === 'ios' ? 'install.ios' : 'install.manual')}</p>;
 }
 
 function AccountMenu() {
@@ -53,11 +62,12 @@ function AccountMenu() {
     <details className="account" ref={menu}>
       <summary aria-label={`${t('account.menu')}: ${me.user.name}`}><span className="avatar">{me.user.name.slice(0, 1)}</span><span className="account-name">{me.user.name}</span></summary>
       <div className="account-menu">
-        <p><b>{me.user.name}</b><br />{me.user.email}<br /><span className="muted">{me.role}, {me.organization.name}</span></p>
+        <p><b>{me.user.name}</b><br />{me.user.email && <>{me.user.email}<br /></>}<span className="muted">{me.role}, {me.organization.name}</span></p>
         <label>{t('account.language')}
           <select value={locale} onChange={(e) => void change(e.target.value as Locale)}><option value="pt-BR">Português</option><option value="en-US">English</option></select>
         </label>
-        <button className="button" onClick={() => void signOut()}>{t('account.logout')}</button>
+        <InstallOption />
+        {!me.viaDevice && <button className="button" onClick={() => void signOut()}>{t('account.logout')}</button>}
       </div>
     </details>
   );

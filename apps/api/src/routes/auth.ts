@@ -3,7 +3,7 @@ import type { Me } from '@fleet/shared';
 import { z } from 'zod';
 import type { RouteContext } from '../app.ts';
 import { AppError } from '../errors.ts';
-import { endSession, principalOf, startSession } from '../security.ts';
+import { endSession, principalOf, renewDeviceSession, startSession } from '../security.ts';
 import { audit } from '../services/audit.ts';
 
 const credentials = z.object({ email: z.string().trim().min(3).max(254), password: z.string().min(1).max(200) });
@@ -14,7 +14,7 @@ export async function authRoutes({ app, db, config }: RouteContext) {
 
   app.post('/api/auth/login', { config: { access: 'public', rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (request, reply) => {
     const { email, password } = credentials.parse(request.body);
-    const [user] = await db.query<{ id: string; password_hash: string; is_active: boolean; organization_id: string }>(
+    const [user] = await db.query<{ id: string; password_hash: string | null; is_active: boolean; organization_id: string }>(
       `SELECT u.id, u.password_hash, u.is_active, m.organization_id FROM users u
        JOIN organization_members m ON m.user_id = u.id JOIN organizations o ON o.id = m.organization_id
        WHERE lower(u.email) = lower($1) ORDER BY o.created_at LIMIT 1`, [email]);
@@ -39,12 +39,13 @@ export async function authRoutes({ app, db, config }: RouteContext) {
     return reply.status(204).send();
   });
 
-  app.get('/api/me', { config: { access: 'authenticated' } }, async (request): Promise<Me> => {
+  app.get('/api/me', { config: { access: 'authenticated' } }, async (request, reply): Promise<Me> => {
     const p = principalOf(request);
+    if (p.viaDevice) await renewDeviceSession(db, config, request, reply);
     return {
       user: { id: p.userId, name: p.name, email: p.email, locale: p.locale },
       organization: { id: p.organizationId, name: p.organizationName },
-      role: p.role, permissions: [...p.permissions], source: p.source,
+      viaDevice: p.viaDevice, role: p.role, permissions: [...p.permissions], source: p.source,
     };
   });
 

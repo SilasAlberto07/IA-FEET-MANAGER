@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs';
-import { dirname, isAbsolute, resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PGlite, type Transaction } from '@electric-sql/pglite';
 import pg from 'pg';
@@ -19,9 +20,19 @@ export interface Database extends Queryable {
 
 export const PROJECT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 
-/** pglite://memory | pglite://<pasta> | postgres://... */
+/**
+ * Pasta do banco embutido. "pglite://local" fica fora do projeto de propósito:
+ * OneDrive e programas parecidos travam os arquivos do banco enquanto sincronizam.
+ */
+export function pgliteFolder(url: string): string {
+  const target = url.slice('pglite://'.length);
+  if (target === 'local') return join(process.env.LOCALAPPDATA ?? join(homedir(), '.local', 'share'), 'ai-fleet-manager', 'dev');
+  return resolve(PROJECT_ROOT, target);
+}
+
+/** pglite://memory | pglite://local | pglite://<pasta> | postgres://... */
 export async function openDatabase(url: string): Promise<Database> {
-  if (url.startsWith('pglite://')) return openPglite(url.slice('pglite://'.length));
+  if (url.startsWith('pglite://')) return openPglite(url === 'pglite://memory' ? undefined : pgliteFolder(url));
   if (/^postgres(ql)?:\/\//.test(url)) return openPostgres(url);
   throw new Error('DATABASE_URL deve começar com postgres:// ou pglite://');
 }
@@ -55,13 +66,11 @@ function openPostgres(connectionString: string): Database {
   };
 }
 
-async function openPglite(target: string): Promise<Database> {
-  let dataDir: string | undefined;
-  if (target !== 'memory') {
-    dataDir = isAbsolute(target) ? target : resolve(PROJECT_ROOT, target);
-    mkdirSync(dirname(dataDir), { recursive: true });
-  }
-  const lite = await PGlite.create(dataDir);
+async function openPglite(dataDir: string | undefined): Promise<Database> {
+  if (dataDir) mkdirSync(dirname(dataDir), { recursive: true });
+  const lite = await PGlite.create(dataDir).catch((error: Error) => {
+    throw new Error(`O banco embutido não abriu (${dataDir ?? 'memória'}): ${error.message}`);
+  });
   const wrap = (runner: PGlite | Transaction): Queryable => ({
     query: async <T extends object>(sql: string, params: unknown[] = []) => (await runner.query<T>(sql, params)).rows,
     exec: async (sql) => { await runner.exec(sql); },

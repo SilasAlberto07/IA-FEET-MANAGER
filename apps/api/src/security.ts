@@ -9,7 +9,7 @@ import { AppError } from './errors.ts';
 export type Access = 'public' | 'authenticated' | Permission;
 
 export interface Principal {
-  userId: string; name: string; email: string; locale: Locale;
+  userId: string; name: string; email: string | null; viaDevice: boolean; locale: Locale;
   organizationId: string; organizationName: string; role: string;
   permissions: Set<Permission>; source: DataSource;
 }
@@ -33,6 +33,28 @@ export async function startSession(db: Queryable, config: Config, reply: Fastify
   reply.setCookie(cookieName(config), token, { ...cookieOptions(config), maxAge: SESSION_HOURS * 3600 });
 }
 
+const DEVICE_DAYS = 180;
+/** Nome simples do aparelho, para o diretor reconhecer na lista. */
+export function deviceName(request: FastifyRequest): string {
+  const agent = request.headers['user-agent'] ?? '';
+  return ([[/iPhone/, 'iPhone'], [/iPad/, 'iPad'], [/Android/, 'Android'], [/Windows/, 'Windows'], [/Macintosh/, 'Mac']] as const).find(([test]) => test.test(agent))?.[1] ?? 'Aparelho';
+}
+/** Sessão longa de um aparelho ativado. Vence após 180 dias sem uso e pode ser removida em Configurações. */
+export async function startDeviceSession(db: Queryable, config: Config, reply: FastifyReply, userId: string, organizationId: string, device: string) {
+  const token = randomBytes(32).toString('base64url');
+  await db.query('INSERT INTO sessions (token_hash, user_id, organization_id, device_name, expires_at) VALUES ($1, $2, $3, $4, now() + make_interval(days => $5::int))',
+    [hashToken(token), userId, organizationId, device, DEVICE_DAYS]);
+  reply.setCookie(cookieName(config), token, { ...cookieOptions(config), maxAge: DEVICE_DAYS * 86_400 });
+}
+/** Cada uso empurra o vencimento para a frente. */
+export async function renewDeviceSession(db: Queryable, config: Config, request: FastifyRequest, reply: FastifyReply) {
+  const token = request.cookies[cookieName(config)];
+  if (!token) return;
+  await db.query('UPDATE sessions SET last_used_at = now(), expires_at = now() + make_interval(days => $2::int) WHERE token_hash = $1 AND device_name IS NOT NULL', [hashToken(token), DEVICE_DAYS]);
+  reply.setCookie(cookieName(config), token, { ...cookieOptions(config), maxAge: DEVICE_DAYS * 86_400 });
+}
+export const isCurrentSession = (config: Config, request: FastifyRequest, tokenHash: string) => hashToken(request.cookies[cookieName(config)] ?? '') === tokenHash;
+
 export async function endSession(db: Queryable, config: Config, request: FastifyRequest, reply: FastifyReply) {
   const token = request.cookies[cookieName(config)];
   if (token) await db.query('DELETE FROM sessions WHERE token_hash = $1', [hashToken(token)]);
@@ -42,7 +64,7 @@ export async function endSession(db: Queryable, config: Config, request: Fastify
 /** Lê usuário, papel e permissões do banco a cada pedido: retirar um acesso vale na hora. */
 async function loadPrincipal(db: Queryable, token: string): Promise<Principal | null> {
   const [row] = await db.query<Omit<Principal, 'permissions'> & { permissions: Permission[] }>(
-    `SELECT u.id AS "userId", u.name, u.email, u.locale, o.id AS "organizationId", o.name AS "organizationName", r.name AS role,
+    `SELECT u.id AS "userId", u.name, u.email, u.locale, s.device_name IS NOT NULL AS "viaDevice", o.id AS "organizationId", o.name AS "organizationName", r.name AS role,
        coalesce((SELECT provider FROM integration_configurations WHERE organization_id = o.id AND is_active), 'rental_platform') AS source,
        ARRAY(SELECT permission_key FROM role_permissions WHERE role_id = r.id ORDER BY 1) AS permissions
      FROM sessions s
@@ -70,7 +92,7 @@ export function registerSecurity(app: FastifyInstance, db: Database, config: Con
     if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method)) {
       const origin = request.headers.origin;
       const site = request.headers['sec-fetch-site'];
-      if (origin ? origin !== config.origin : site !== undefined && site !== 'same-origin') {
+      if (origin ? origin !== config.origin && !config.lanOrigins?.includes(origin) : site !== undefined && site !== 'same-origin') {
         throw new AppError(403, 'invalid_origin', 'Origem do pedido não permitida.');
       }
     }

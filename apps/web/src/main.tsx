@@ -7,16 +7,18 @@ import { Shell } from './components/Shell.tsx';
 import { ErrorNote, Page } from './components/ui.tsx';
 import { api, RequestError } from './lib/api.ts';
 import { I18nContext, translator, useI18n } from './lib/i18n.ts';
+import { setupInstall } from './lib/install.ts';
 import { SessionContext, useSession, type Session } from './lib/session.ts';
 import { NAV } from './nav.ts';
 import { Dashboard } from './pages/Dashboard.tsx';
 import { Login } from './pages/Login.tsx';
-import { Customers, Finance, Fleet, Maintenance, Reports, Reservations } from './pages/Operations.tsx';
-import { AgentConversation, Agents, AuditLogs, Notifications, Settings } from './pages/Platform.tsx';
+import { Customers, Finance, Fleet, Investors, Maintenance, Reports, Reservations } from './pages/Operations.tsx';
+import { AgentConversation, Agents, AuditLogs, Notifications } from './pages/Platform.tsx';
+import { Settings } from './pages/Settings.tsx';
 import './styles.css';
 
 const PAGES: Record<string, ReactNode> = {
-  '/': <Dashboard />, '/agents': <Agents />, '/fleet': <Fleet />, '/reservations': <Reservations />, '/customers': <Customers />, '/finance': <Finance />,
+  '/': <Dashboard />, '/agents': <Agents />, '/fleet': <Fleet />, '/reservations': <Reservations />, '/customers': <Customers />, '/finance': <Finance />, '/investors': <Investors />,
   '/maintenance': <Maintenance />, '/reports': <Reports />, '/notifications': <Notifications />, '/audit-logs': <AuditLogs />, '/settings': <Settings />,
 };
 const POLL_MS = 20_000;
@@ -84,4 +86,5 @@ function App() {
   );
 }
 
+setupInstall();
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);
